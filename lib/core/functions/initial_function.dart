@@ -14,12 +14,12 @@ Future<String?> initializeDefaultValues() async {
       // Replace with your real Firebase Web config when ready
       await Firebase.initializeApp(
         options: const FirebaseOptions(
-          apiKey: 'AIzaSyDummyKeyForWebPreview123456789',
-          appId: '1:123456789012:web:abcdef1234567890',
-          messagingSenderId: '123456789012',
-          projectId: 'dummy-project-id',
-          authDomain: 'dummy-project-id.firebaseapp.com',
-          storageBucket: 'dummy-project-id.appspot.com',
+          apiKey: 'AIzaSyAgT4yXjC2TA7UsXG10DSAlzCnjxuQdNFc',
+          appId: '1:1010294340937:web:ebbb5a35bbb2f3e2346e98',
+          messagingSenderId: '1010294340937',
+          projectId: 'my-instagram-86290',
+          authDomain: 'my-instagram-86290.firebaseapp.com',
+          storageBucket: 'my-instagram-86290.firebasestorage.app',
         ),
       );
     } else {

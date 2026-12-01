@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get/get.dart';
@@ -35,6 +37,53 @@ class _SignUpPageState extends State<SignUpPage> {
   ValueNotifier<bool> rememberPassword = ValueNotifier(false);
 
   @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    fullNameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signInWithGoogle() async {
+    try {
+      UserCredential userCredential;
+      if (kIsWeb) {
+        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        userCredential =
+            await FirebaseAuth.instance.signInWithPopup(googleProvider);
+      } else {
+        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        userCredential =
+            await FirebaseAuth.instance.signInWithProvider(googleProvider);
+      }
+
+      final User? user = userCredential.user;
+      if (user != null) {
+        if (user.email != null && emailController.text.isEmpty) {
+          emailController.text = user.email!;
+        }
+        if (user.displayName != null && fullNameController.text.isEmpty) {
+          fullNameController.text = user.displayName!;
+        }
+        if (passwordController.text.isEmpty) {
+          passwordController.text = 'GoogleAuth@${user.uid.substring(0, 6)}';
+        }
+
+        Get.to(
+          UserNamePage(
+            emailController: emailController,
+            passwordController: passwordController,
+            fullNameController: fullNameController,
+          ),
+          duration: const Duration(seconds: 0),
+        );
+      }
+    } catch (e) {
+      ToastShow.toast(e.toString());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return RegisterWidgets(
       fullNameController: fullNameController,
@@ -49,39 +98,54 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Widget customTextButton() {
-    return ValueListenableBuilder(
-      valueListenable: rememberPassword,
-      builder: (context, bool rememberPasswordValue, child) =>
-          ValueListenableBuilder(
-        valueListenable: validateEmail,
-        builder: (context, bool validateEmailValue, child) =>
-            ValueListenableBuilder(
-          valueListenable: validatePassword,
-          builder: (context, bool validatePasswordValue, child) {
-            bool validate = validatePasswordValue &&
-                validateEmailValue &&
-                rememberPasswordValue &&
-                fullNameController.text.isNotEmpty;
-            return CustomElevatedButton(
-              isItDone: true,
-              isThatSignIn: true,
-              nameOfButton: StringsManager.next.tr,
-              blueColor: validate ? true : false,
-              onPressed: () async {
-                if (validate) {
-                  Get.to(
-                      UserNamePage(
-                        emailController: emailController,
-                        passwordController: passwordController,
-                        fullNameController: fullNameController,
-                      ),
-                      duration: const Duration(seconds: 0));
-                }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ValueListenableBuilder(
+          valueListenable: rememberPassword,
+          builder: (context, bool rememberPasswordValue, child) =>
+              ValueListenableBuilder(
+            valueListenable: validateEmail,
+            builder: (context, bool validateEmailValue, child) =>
+                ValueListenableBuilder(
+              valueListenable: validatePassword,
+              builder: (context, bool validatePasswordValue, child) {
+                bool validate = validatePasswordValue &&
+                    validateEmailValue &&
+                    rememberPasswordValue &&
+                    fullNameController.text.isNotEmpty;
+                return CustomElevatedButton(
+                  isItDone: true,
+                  isThatSignIn: true,
+                  nameOfButton: StringsManager.next.tr,
+                  blueColor: validate ? true : false,
+                  onPressed: () async {
+                    if (validate) {
+                      Get.to(
+                          UserNamePage(
+                            emailController: emailController,
+                            passwordController: passwordController,
+                            fullNameController: fullNameController,
+                          ),
+                          duration: const Duration(seconds: 0));
+                    }
+                  },
+                );
               },
-            );
-          },
+            ),
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 42,
+          child: OutlinedButton.icon(
+            onPressed: _signInWithGoogle,
+            icon: const Icon(Icons.g_mobiledata, size: 28),
+            label: const Text('Sign in with Google'),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -111,6 +175,12 @@ class _UserNamePageState extends State<UserNamePage> {
   bool isFieldEmpty = true;
 
   bool isHeMovedToHome = false;
+
+  @override
+  void dispose() {
+    userNameController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -337,16 +407,12 @@ class _UserNamePageState extends State<UserNamePage> {
       bio: "",
       profileImageUrl: "",
       userId: authState.user.uid,
-
-      /// I have some issues when set those as initial value in UserPersonalInfo
       followerPeople: const [],
       followedPeople: const [],
       posts: const [],
       chatsOfGroups: const [],
       stories: const [],
       lastThreePostUrls: const [],
-
-      /// -------------------------------->
     );
     userCubit.addNewUser(newUserInfo);
   }

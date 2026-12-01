@@ -9,25 +9,63 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
 Future<String?> initializeDefaultValues() async {
-  // Firebase must be initialized before any Firebase services (e.g. Crashlytics)
-  await Firebase.initializeApp();
-  await Future.wait([
-    initializeDependencies(),
-    GetStorage.init("AppLang"),
-    if (!kIsWeb) _crashlytics(),
-  ]);
+  try {
+    if (kIsWeb) {
+      // Replace with your real Firebase Web config when ready
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: 'AIzaSyDummyKeyForWebPreview123456789',
+          appId: '1:123456789012:web:abcdef1234567890',
+          messagingSenderId: '123456789012',
+          projectId: 'dummy-project-id',
+          authDomain: 'dummy-project-id.firebaseapp.com',
+          storageBucket: 'dummy-project-id.appspot.com',
+        ),
+      );
+    } else {
+      await Firebase.initializeApp();
+    }
+  } catch (e) {
+    if (kDebugMode) {
+      print('Firebase init warning: $e');
+    }
+  }
+
+  try {
+    await Future.wait([
+      initializeDependencies(),
+      GetStorage.init("AppLang"),
+      if (!kIsWeb) _crashlytics(),
+    ]);
+  } catch (e) {
+    if (kDebugMode) {
+      print('Init dependencies warning: $e');
+    }
+  }
 
   if (!kIsWeb) {
     SystemChrome.setPreferredOrientations(
         [DeviceOrientation.portraitDown, DeviceOrientation.portraitUp]);
+    try {
+      FirebaseMessaging.onBackgroundMessage(_backgroundHandler);
+    } catch (e) {
+      if (kDebugMode) {
+        print('Messaging background handler warning: $e');
+      }
+    }
   }
 
-  FirebaseMessaging.onBackgroundMessage(_backgroundHandler);
-
-  final sharePrefs = injector<SharedPreferences>();
-  String? myId = sharePrefs.getString("myPersonalId");
-  if (myId != null) myPersonalId = myId;
-  return myId;
+  try {
+    final sharePrefs = injector<SharedPreferences>();
+    String? myId = sharePrefs.getString("myPersonalId");
+    if (myId != null) myPersonalId = myId;
+    return myId;
+  } catch (e) {
+    if (kDebugMode) {
+      print('SharedPreferences read warning: $e');
+    }
+    return null;
+  }
 }
 
 Future<void> _crashlytics() async {
@@ -42,6 +80,6 @@ Future<void> _crashlytics() async {
 Future<void> _backgroundHandler(RemoteMessage message) async {
   if (kDebugMode) {
     print(message.data.toString());
-    print(message.notification!.title);
+    print(message.notification?.title);
   }
 }

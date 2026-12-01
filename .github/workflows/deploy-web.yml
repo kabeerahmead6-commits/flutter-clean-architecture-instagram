@@ -36,7 +36,7 @@ jobs:
         run: |
           flutter config --enable-web
           if [ ! -d "web" ]; then
-            flutter create . --platforms=web
+            flutter create . --project-name flutter_clean_architecture_instagram --platforms=web
           fi
 
       - name: Install dependencies

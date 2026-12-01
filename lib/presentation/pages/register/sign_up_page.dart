@@ -35,24 +35,30 @@ class _SignUpPageState extends State<SignUpPage> {
   ValueNotifier<bool> validateEmail = ValueNotifier(false);
   ValueNotifier<bool> validatePassword = ValueNotifier(false);
   ValueNotifier<bool> rememberPassword = ValueNotifier(false);
+  bool isGoogleSigningIn = false;
 
   @override
   void dispose() {
     emailController.dispose();
     passwordController.dispose();
     fullNameController.dispose();
+    validateEmail.dispose();
+    validatePassword.dispose();
+    rememberPassword.dispose();
     super.dispose();
   }
 
   Future<void> _signInWithGoogle() async {
+    if (isGoogleSigningIn) return;
+    setState(() => isGoogleSigningIn = true);
+
     try {
       UserCredential userCredential;
+      final GoogleAuthProvider googleProvider = GoogleAuthProvider();
       if (kIsWeb) {
-        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
         userCredential =
             await FirebaseAuth.instance.signInWithPopup(googleProvider);
       } else {
-        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
         userCredential =
             await FirebaseAuth.instance.signInWithProvider(googleProvider);
       }
@@ -69,6 +75,7 @@ class _SignUpPageState extends State<SignUpPage> {
           passwordController.text = 'GoogleAuth@${user.uid.substring(0, 6)}';
         }
 
+        if (!mounted) return;
         Get.to(
           UserNamePage(
             emailController: emailController,
@@ -80,6 +87,10 @@ class _SignUpPageState extends State<SignUpPage> {
       }
     } catch (e) {
       ToastShow.toast(e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => isGoogleSigningIn = false);
+      }
     }
   }
 
@@ -140,9 +151,17 @@ class _SignUpPageState extends State<SignUpPage> {
           width: double.infinity,
           height: 42,
           child: OutlinedButton.icon(
-            onPressed: _signInWithGoogle,
-            icon: const Icon(Icons.g_mobiledata, size: 28),
-            label: const Text('Sign in with Google'),
+            onPressed: isGoogleSigningIn ? null : _signInWithGoogle,
+            icon: isGoogleSigningIn
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.g_mobiledata, size: 28),
+            label: Text(
+              isGoogleSigningIn ? 'Signing in...' : 'Sign in with Google',
+            ),
           ),
         ),
       ],
@@ -169,12 +188,10 @@ class _UserNamePageState extends State<UserNamePage> {
   final userNameController = TextEditingController();
 
   bool isToastShowed = false;
-
   bool validateEdits = false;
-
   bool isFieldEmpty = true;
-
   bool isHeMovedToHome = false;
+  bool isSubmitting = false;
 
   @override
   void dispose() {
@@ -260,15 +277,18 @@ class _UserNamePageState extends State<UserNamePage> {
         if (state is SearchAboutUserBlocLoaded) {
           usersWithSameUserName = state.users;
         }
-        WidgetsBinding.instance.addPostFrameCallback((_) => setState(() {
-              validateEdits = usersWithSameUserName.isEmpty;
-              if (userNameController.text.isEmpty) {
-                validateEdits = false;
-                isFieldEmpty = true;
-              } else {
-                isFieldEmpty = false;
-              }
-            }));
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            validateEdits = usersWithSameUserName.isEmpty;
+            if (userNameController.text.isEmpty) {
+              validateEdits = false;
+              isFieldEmpty = true;
+            } else {
+              isFieldEmpty = false;
+            }
+          });
+        });
         return customTextField(context);
       },
     );
@@ -335,78 +355,30 @@ class _UserNamePageState extends State<UserNamePage> {
     );
   }
 
-  Widget customTextButton() {
-    return Builder(builder: (context) {
-      FireStoreAddNewUserCubit userCubit =
-          FireStoreAddNewUserCubit.get(context);
-      return BlocConsumer<FirebaseAuthCubit, FirebaseAuthCubitState>(
-        listenWhen: (previous, current) => previous != current,
-        listener: (context, state) {
-          if (state is CubitAuthConfirmed) {
-            addNewUser(state, userCubit);
-            moveToMain(state);
-          } else if (state is CubitAuthFailed && !isToastShowed) {
-            ToastShow.toastStateError(state.error);
-          }
-        },
-        buildWhen: (previous, current) => previous != current,
-        builder: (context, authState) {
-          return CustomElevatedButton(
-            isItDone: authState is! CubitAuthConfirming,
-            nameOfButton: StringsManager.signUp.tr,
-            blueColor: validateEdits,
-            onPressed: () async {
-              FirebaseAuthCubit authCubit = FirebaseAuthCubit.get(context);
-
-              if (validateEdits) {
-                setState(() => isToastShowed = false);
-
-                await authCubit.signUp(RegisteredUser(
-                  email: widget.emailController.text,
-                  password: widget.passwordController.text,
-                ));
-              }
-            },
-          );
-        },
-      );
-    });
-  }
-
-  Future<void> moveToMain(CubitAuthConfirmed authState) async {
-    myPersonalId = authState.user.uid;
-
-    final SharedPreferences sharePrefs = injector<SharedPreferences>();
-    if (!isHeMovedToHome) {
-      setState(() => isHeMovedToHome = true);
-
-      if (myPersonalId.isNotEmpty) {
-        await sharePrefs.setString("myPersonalId", myPersonalId);
-        Get.offAll(GetMyPersonalInfo(myPersonalId: myPersonalId));
-      } else {
-        ToastShow.toast(StringsManager.somethingWrong.tr);
-      }
+  Future<void> _finishRegistration({
+    required String uid,
+    required String email,
+    required FireStoreAddNewUserCubit userCubit,
+  }) async {
+    String fullName = widget.fullNameController.text.trim();
+    if (fullName.isEmpty) {
+      fullName = userNameController.text.trim();
     }
-  }
 
-  void addNewUser(
-      CubitAuthConfirmed authState, FireStoreAddNewUserCubit userCubit) {
-    String fullName = widget.fullNameController.text;
     List<dynamic> charactersOfName = [];
     String nameOfLower = fullName.toLowerCase();
-
     for (int i = 0; i < nameOfLower.length; i++) {
       charactersOfName = charactersOfName + [nameOfLower.substring(0, i + 1)];
     }
-    String userName = userNameController.text;
+
     UserPersonalInfo newUserInfo = UserPersonalInfo(
       name: fullName,
       charactersOfName: charactersOfName,
-      email: authState.user.email!,
-      userName: userName,
+      email: email,
+      userName: userNameController.text.trim(),
       bio: "",
       profileImageUrl: "",
-      userId: authState.user.uid,
+      userId: uid,
       followerPeople: const [],
       followedPeople: const [],
       posts: const [],
@@ -414,6 +386,103 @@ class _UserNamePageState extends State<UserNamePage> {
       stories: const [],
       lastThreePostUrls: const [],
     );
-    userCubit.addNewUser(newUserInfo);
+
+    try {
+      userCubit.addNewUser(newUserInfo);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Firestore addNewUser warning: $e');
+      }
+    }
+
+    myPersonalId = uid;
+    try {
+      final SharedPreferences sharePrefs = injector<SharedPreferences>();
+      if (myPersonalId.isNotEmpty) {
+        await sharePrefs.setString("myPersonalId", myPersonalId);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('SharedPreferences warning: $e');
+      }
+    }
+
+    if (!isHeMovedToHome && mounted) {
+      setState(() {
+        isHeMovedToHome = true;
+        isSubmitting = false;
+      });
+      if (myPersonalId.isNotEmpty) {
+        Get.offAll(GetMyPersonalInfo(myPersonalId: myPersonalId));
+      } else {
+        ToastShow.toast(StringsManager.somethingWrong.tr);
+      }
+    }
+  }
+
+  Widget customTextButton() {
+    return Builder(builder: (context) {
+      FireStoreAddNewUserCubit userCubit =
+          FireStoreAddNewUserCubit.get(context);
+      return BlocConsumer<FirebaseAuthCubit, FirebaseAuthCubitState>(
+        listenWhen: (previous, current) => previous != current,
+        listener: (context, state) async {
+          if (state is CubitAuthConfirmed) {
+            await _finishRegistration(
+              uid: state.user.uid,
+              email: state.user.email ?? widget.emailController.text,
+              userCubit: userCubit,
+            );
+          } else if (state is CubitAuthFailed) {
+            if (mounted) {
+              setState(() => isSubmitting = false);
+            }
+            if (!isToastShowed) {
+              isToastShowed = true;
+              ToastShow.toastStateError(state.error);
+            }
+          }
+        },
+        buildWhen: (previous, current) => previous != current,
+        builder: (context, authState) {
+          bool isBusy = isSubmitting || authState is CubitAuthConfirming;
+          return CustomElevatedButton(
+            isItDone: !isBusy,
+            nameOfButton: StringsManager.signUp.tr,
+            blueColor: validateEdits,
+            onPressed: () async {
+              if (!validateEdits || isBusy) return;
+
+              setState(() {
+                isSubmitting = true;
+                isToastShowed = false;
+              });
+
+              try {
+                final currentUser = FirebaseAuth.instance.currentUser;
+                if (currentUser != null) {
+                  await _finishRegistration(
+                    uid: currentUser.uid,
+                    email: currentUser.email ?? widget.emailController.text,
+                    userCubit: userCubit,
+                  );
+                } else {
+                  FirebaseAuthCubit authCubit = FirebaseAuthCubit.get(context);
+                  await authCubit.signUp(RegisteredUser(
+                    email: widget.emailController.text,
+                    password: widget.passwordController.text,
+                  ));
+                }
+              } catch (e) {
+                if (mounted) {
+                  setState(() => isSubmitting = false);
+                }
+                ToastShow.toast(e.toString());
+              }
+            },
+          );
+        },
+      );
+    });
   }
 }

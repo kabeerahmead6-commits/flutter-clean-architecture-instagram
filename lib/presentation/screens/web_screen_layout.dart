@@ -41,28 +41,37 @@ class _WebScreenLayoutState extends State<WebScreenLayout> {
 
   @override
   void initState() {
-    pageController = PageController(initialPage: pageOfController);
     super.initState();
+    final int safeInitialPage = pageOfController.clamp(0, 4);
+    pageOfController = safeInitialPage;
+    pageController = PageController(initialPage: safeInitialPage);
   }
 
   @override
   void dispose() {
-    super.dispose();
     pageController.dispose();
+    super.dispose();
   }
 
   void onPageChanged(int page) {
-    setState(() => page = page);
+    setState(() => pageOfController = page.clamp(0, 4));
   }
 
   void navigationTapped(int page) {
+    final int targetPage = page.clamp(0, 4);
     if (widget.body != null) {
-      setState(() => page = page);
-      Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) => const WebScreenLayout()));
+      pageOfController = targetPage;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (BuildContext context) => const WebScreenLayout(),
+        ),
+        (route) => false,
+      );
     } else {
-      pageController.jumpToPage(page);
-      setState(() => pageOfController = page);
+      setState(() => pageOfController = targetPage);
+      if (pageController.hasClients) {
+        pageController.jumpToPage(targetPage);
+      }
     }
   }
 
@@ -72,24 +81,26 @@ class _WebScreenLayoutState extends State<WebScreenLayout> {
         builder: (context) => const PopupNewPost(),
       ),
     );
-    setState(() => pageOfController = page);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           appBar(context),
           Expanded(
-            child: widget.body ??
-                PageView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  controller: pageController,
-                  onPageChanged: onPageChanged,
-                  children: homeScreenItems(),
-                ),
+            child: Container(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: widget.body ??
+                  PageView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    controller: pageController,
+                    onPageChanged: onPageChanged,
+                    children: homeScreenItems(),
+                  ),
+            ),
           ),
         ],
       ),
@@ -119,6 +130,7 @@ class _WebScreenLayoutState extends State<WebScreenLayout> {
               const InstagramLogo(),
               const Expanded(child: SizedBox(width: 1)),
               Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Center(
                     child: IconButton(
@@ -212,7 +224,7 @@ class _WebScreenLayoutState extends State<WebScreenLayout> {
   }
 
   void onSelectedProfileMenu(int item) {
-    if (item == 0) navigationTapped(5);
+    if (item == 0) navigationTapped(4);
     if (item == 2) {
       final SharedPreferences sharePrefs = injector<SharedPreferences>();
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -220,6 +232,7 @@ class _WebScreenLayoutState extends State<WebScreenLayout> {
         await authCubit.signOut(userId: myPersonalId);
 
         await sharePrefs.clear();
+        pageOfController = 0;
         Get.offAll(const LoginPage(),
             duration: const Duration(milliseconds: 0));
       });

@@ -4,6 +4,6 @@ import 'package:instagram/core/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Widget myApp = Phoenix(child: const MyApp());
+  final Widget myApp = Phoenix(child: const MyApp());
   runApp(myApp);
 }

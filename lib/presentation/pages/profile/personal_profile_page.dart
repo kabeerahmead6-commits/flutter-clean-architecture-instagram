@@ -208,7 +208,7 @@ class _ProfilePageState extends State<PersonalProfilePage> {
         customDivider(),
         changeMode(),
         customDivider(),
-        logout(),
+        logOut(),
         customDivider(),
         const SizedBox(height: 50),
       ],

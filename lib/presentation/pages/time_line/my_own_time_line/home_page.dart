@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get/get.dart';
@@ -34,7 +32,6 @@ import 'package:instagram/presentation/widgets/global/popup_widgets/common/jump_
 class HomePage extends StatefulWidget {
   final String userId;
   final bool playVideo;
-
   const HomePage({super.key, required this.userId, this.playVideo = true});
 
   @override
@@ -42,13 +39,11 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
-  ValueNotifier<bool> isThatEndOfList = ValueNotifier(false);
+  final ValueNotifier<bool> isThatEndOfList = ValueNotifier(false);
   late UserPersonalInfo personalInfo;
-  ValueNotifier<bool> reLoadData = ValueNotifier(false);
-  Post? selectedPostInfo;
-  bool rebuild = true;
-  List postsIds = [];
-  ValueNotifier<List<Post>> postsInfo = ValueNotifier([]);
+  final ValueNotifier<bool> reLoadData = ValueNotifier(false);
+  List<dynamic> postsIds = [];
+  final ValueNotifier<List<Post>> postsInfo = ValueNotifier([]);
   List<UserPersonalInfo>? storiesOwnersInfo;
 
   Future<void> _getData(int index) async {
@@ -59,35 +54,30 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     await userCubit.getUserInfo(widget.userId);
     if (!mounted) return;
     personalInfo = userCubit.myPersonalInfo;
-    List usersIds = personalInfo.followedPeople;
+    List<dynamic> usersIds = personalInfo.followedPeople;
     SpecificUsersPostsCubit usersPostsCubit =
         BlocProvider.of<SpecificUsersPostsCubit>(context, listen: false);
-
     await usersPostsCubit.getSpecificUsersPostsInfo(usersIds: usersIds);
-
-    List usersPostsIds = usersPostsCubit.usersPostsInfo;
-
+    List<dynamic> usersPostsIds = usersPostsCubit.usersPostsInfo;
     postsIds = personalInfo.posts + usersPostsIds;
     if (!mounted) return;
     PostCubit postCubit = PostCubit.get(context);
     await postCubit
         .getPostsInfo(
             postsIds: postsIds, isThatMyPosts: true, lengthOfCurrentList: index)
-        .then((value) {
+        .then((_) {
       reLoadData.value = true;
     });
   }
 
   @override
   void initState() {
+    super.initState();
     _getData(0);
-
-    /// It's prefer to the here not in data_sources to avoid bugs when push notification.
     if (isThatMobile) {
       WidgetsBinding.instance.addPostFrameCallback(
           (_) async => await notificationPermissions(context));
     }
-    super.initState();
   }
 
   @override
@@ -95,7 +85,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     isThatEndOfList.dispose();
     reLoadData.dispose();
     postsInfo.dispose();
-
     super.dispose();
   }
 
@@ -103,6 +92,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Scaffold(
+        backgroundColor: ColorManager.white,
         appBar: isThatMobile ? CustomAppBar.basicAppBar(context) : null,
         body: Center(
           child: blocBuilder(),
@@ -112,7 +102,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   ValueListenableBuilder<bool> blocBuilder() {
-    return ValueListenableBuilder(
+    return ValueListenableBuilder<bool>(
       valueListenable: reLoadData,
       builder: (context, bool value, child) =>
           BlocBuilder<PostCubit, PostState>(
@@ -125,7 +115,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             reLoadData.value = false;
             return true;
           }
-
           if (previous != current && current is CubitMyPersonalPostsLoaded) {
             return true;
           }
@@ -143,10 +132,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           } else if (state is CubitPostFailed) {
             ToastShow.toastStateError(state);
             return Center(
-                child: Text(
-              StringsManager.somethingWrong.tr,
-              style: getNormalStyle(color: Theme.of(context).focusColor),
-            ));
+              child: Text(
+                StringsManager.somethingWrong.tr,
+                style: getNormalStyle(color: Theme.of(context).focusColor),
+              ),
+            );
           } else {
             return const ThineCircularProgress();
           }
@@ -156,7 +146,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   Widget inViewNotifier() {
-    return ValueListenableBuilder(
+    return ValueListenableBuilder<List<Post>>(
       valueListenable: postsInfo,
       builder: (context, List<Post> postsInfoValue, child) =>
           InViewNotifierList(
@@ -174,12 +164,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           return Center(
             child: Container(
               width: isThatMobile ? double.infinity : 450,
-              margin: const EdgeInsetsDirectional.only(bottom: .5, top: .5),
+              margin: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 12, vertical: 8),
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {
                   return InViewNotifierWidget(
                     id: '$index',
-                    builder: (_, bool isInView, _) {
+                    builder: (_, bool isInView, __) {
                       bool checkForPlatform = isThatMobile
                           ? isInView && widget.playVideo
                           : isInView;
@@ -204,31 +195,19 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           storiesOwnersInfo != null
               ? buildUsersStories(context)
               : storiesLines(storiesHeight),
-          if (isThatMobile) customDivider(),
-        ] else ...[
-          if (isThatMobile) divider(),
+          const SizedBox(height: 8),
         ],
         posts(index, playTheVideo),
         if (isThatEndOfList.value && index == postsIds.length - 1) ...[
-          if (isThatMobile) divider(),
+          const SizedBox(height: 12),
           const AllCatchUpIcon(),
-        ]
+        ],
       ],
     );
   }
 
-  Divider divider() {
-    return const Divider(color: ColorManager.lightGrey, thickness: .15);
-  }
-
-  Container customDivider() => Container(
-      margin: const EdgeInsetsDirectional.only(bottom: 8, top: 5),
-      color: ColorManager.grey,
-      width: double.infinity,
-      height: 0.3);
-
   Widget posts(int index, bool playTheVideo) {
-    Widget buildPost = ValueListenableBuilder(
+    Widget buildPost = ValueListenableBuilder<List<Post>>(
       valueListenable: postsInfo,
       builder: (context, List<Post> postsInfoValue, child) => PostOfTimeLine(
         postInfo: ValueNotifier(postsInfo.value[index]),
@@ -239,13 +218,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         removeThisPost: removeThisPost,
       ),
     );
-    return isThatMobile
-        ? buildPost
-        : _RoundedContainer(
-            internalPadding: false,
-            verticalPadding: true,
-            child: buildPost,
-          );
+    return _RoundedContainer(
+      internalPadding: false,
+      verticalPadding: true,
+      child: buildPost,
+    );
   }
 
   void removeThisPost(int index) {
@@ -260,10 +237,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   Widget buildUsersStories(BuildContext context) {
     Widget stories = _BuildStoriesLine(
-        personalInfo: personalInfo,
-        reLoadData: reLoadData,
-        storiesOwnersInfo: storiesOwnersInfo,
-        scrollController: ScrollController());
+      personalInfo: personalInfo,
+      reLoadData: reLoadData,
+      storiesOwnersInfo: storiesOwnersInfo,
+      scrollController: ScrollController(),
+    );
     return isThatMobile
         ? stories
         : _RoundedContainer(isThatStory: true, child: stories);
@@ -272,10 +250,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Widget storiesLines(double bodyHeight) {
     List<dynamic> usersStoriesIds =
         personalInfo.followedPeople + personalInfo.followerPeople;
-    return ValueListenableBuilder(
+    return ValueListenableBuilder<bool>(
       valueListenable: reLoadData,
-      builder: (context, bool value, child) =>
-          BlocBuilder<StoryCubit, StoryState>(
+      builder: (context, bool value, child) => BlocBuilder<StoryCubit, StoryState>(
         bloc: StoryCubit.get(context)
           ..getStoriesInfo(
               usersIds: usersStoriesIds, myPersonalInfo: personalInfo),
@@ -303,10 +280,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           } else if (state is CubitStoryFailed) {
             ToastShow.toastStateError(state);
             return Center(
-                child: Text(
-              StringsManager.somethingWrong.tr,
-              style: getNormalStyle(color: Theme.of(context).focusColor),
-            ));
+              child: Text(
+                StringsManager.somethingWrong.tr,
+                style: getNormalStyle(color: Theme.of(context).focusColor),
+              ),
+            );
           } else {
             return const SizedBox();
           }
@@ -327,21 +305,19 @@ class _RoundedContainer extends StatelessWidget {
   final bool internalPadding;
   final bool verticalPadding;
   final bool isThatStory;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 15.0),
-      child: Container(
-        padding: internalPadding || verticalPadding
-            ? const EdgeInsets.symmetric(vertical: 15)
-            : null,
-        decoration: BoxDecoration(
-          color: ColorManager.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: ColorManager.lowOpacityGrey, width: 1),
-        ),
-        child: child,
+    return Container(
+      padding: internalPadding || verticalPadding
+          ? const EdgeInsets.symmetric(vertical: 12)
+          : null,
+      decoration: BoxDecoration(
+        color: ColorManager.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ColorManager.lowOpacityGrey, width: 1),
       ),
+      child: child,
     );
   }
 }
@@ -353,7 +329,6 @@ class _BuildStoriesLine extends StatelessWidget {
     required this.storiesOwnersInfo,
     required this.scrollController,
   });
-
   final UserPersonalInfo personalInfo;
   final ValueNotifier<bool> reLoadData;
   final ScrollController scrollController;
@@ -367,10 +342,10 @@ class _BuildStoriesLine extends StatelessWidget {
         mediaQuery.padding.top;
     final storiesLength = storiesOwnersInfo?.length ?? 0;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 10),
+      padding: const EdgeInsetsDirectional.only(start: 6),
       child: SizedBox(
         width: double.infinity,
-        height: 600 * 0.153,
+        height: 600 * 0.165,
         child: Stack(
           children: [
             CustomScrollView(
@@ -381,74 +356,83 @@ class _BuildStoriesLine extends StatelessWidget {
                   SliverPadding(
                     padding: const EdgeInsetsDirectional.only(end: 12),
                     sliver: SliverToBoxAdapter(
-                        child: _MyOwnStory(
-                            reLoadData: reLoadData,
-                            personalInfo: personalInfo)),
+                      child: _MyOwnStory(
+                        reLoadData: reLoadData,
+                        personalInfo: personalInfo,
+                      ),
+                    ),
                   ),
                 ],
                 SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                  UserPersonalInfo publisherInfo = storiesOwnersInfo![index];
-                  String hashTag = isThatMobile
-                      ? "${publisherInfo.userId.hashCode} for mobile"
-                      : "${publisherInfo.userId.hashCode} for web";
-                  return Hero(
-                    tag: hashTag,
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                          end: index != storiesLength - 1 ? 12 : 0),
-                      child: GestureDetector(
-                        onTap: () {
-                          if (isThatMobile) {
-                            Widget page = StoryPageForMobile(
-                                user: publisherInfo,
-                                hashTag: hashTag,
-                                storiesOwnersInfo: storiesOwnersInfo!);
-                            Go(context)
-                                .push(page: page, withoutPageTransition: true);
-                          } else {
-                            Widget page = StoryPageForWeb(
-                                user: publisherInfo,
-                                hashTag: hashTag,
-                                storiesOwnersInfo: storiesOwnersInfo!);
-                            Get.to(page);
-                          }
-                        },
-                        child: CircleAvatarOfProfileImage(
-                          userInfo: publisherInfo,
-                          bodyHeight:
-                              isThatMobile ? bodyHeight : bodyHeight * 0.69,
-                          thisForStoriesLine: true,
-                          nameOfCircle: index == 0 &&
-                                  publisherInfo.userId == personalInfo.userId
-                              ? StringsManager.yourStory.tr
-                              : "",
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      UserPersonalInfo publisherInfo = storiesOwnersInfo![index];
+                      String hashTag = isThatMobile
+                          ? "${publisherInfo.userId.hashCode} for mobile"
+                          : "${publisherInfo.userId.hashCode} for web";
+                      return Hero(
+                        tag: hashTag,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                              end: index != storiesLength - 1 ? 12 : 0),
+                          child: GestureDetector(
+                            onTap: () {
+                              if (isThatMobile) {
+                                Widget page = StoryPageForMobile(
+                                  user: publisherInfo,
+                                  hashTag: hashTag,
+                                  storiesOwnersInfo: storiesOwnersInfo!,
+                                );
+                                Go(context)
+                                    .push(page: page, withoutPageTransition: true);
+                              } else {
+                                Widget page = StoryPageForWeb(
+                                  user: publisherInfo,
+                                  hashTag: hashTag,
+                                  storiesOwnersInfo: storiesOwnersInfo!,
+                                );
+                                Get.to(page);
+                              }
+                            },
+                            child: CircleAvatarOfProfileImage(
+                              userInfo: publisherInfo,
+                              bodyHeight:
+                                  isThatMobile ? bodyHeight : bodyHeight * 0.69,
+                              thisForStoriesLine: true,
+                              nameOfCircle: index == 0 &&
+                                      publisherInfo.userId ==
+                                          personalInfo.userId
+                                  ? StringsManager.yourStory.tr
+                                  : "",
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                }, childCount: storiesLength))
+                      );
+                    },
+                    childCount: storiesLength,
+                  ),
+                ),
               ],
             ),
             if (!isThatMobile && (storiesOwnersInfo?.length ?? 0) > 5) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 15),
                 child: GestureDetector(
-                    onTap: () {
-                      double pos = scrollController.offset - 500;
-                      pos = pos < 0 ? 0 : pos;
-                      scrollController.animateTo(pos,
-                          duration: const Duration(milliseconds: 500),
-                          curve: Curves.easeInOutQuart);
-                    },
-                    child: const ArrowJump()),
+                  onTap: () {
+                    double pos = scrollController.offset - 500;
+                    pos = pos < 0 ? 0 : pos;
+                    scrollController.animateTo(pos,
+                        duration: const Duration(milliseconds: 500),
+                        curve: Curves.easeInOutQuart);
+                  },
+                  child: const ArrowJump(),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 15),
                 child: GestureDetector(
                   onTap: () {
                     double pos = scrollController.offset + 500;
-
                     scrollController.animateTo(pos,
                         duration: const Duration(milliseconds: 500),
                         curve: Curves.easeInOutQuart);
@@ -469,7 +453,6 @@ class _MyOwnStory extends StatefulWidget {
     required this.reLoadData,
     required this.personalInfo,
   });
-
   final ValueNotifier<bool> reLoadData;
   final UserPersonalInfo personalInfo;
 
@@ -486,12 +469,8 @@ class _MyOwnStoryState extends State<_MyOwnStory> {
           context,
           isThatStory: true,
         );
-        if (!context.mounted) return;
-        if (details == null) return;
-
-        await Go(context).push(
-          page: CreateStoryPage(storiesDetails: details),
-        );
+        if (!context.mounted || details == null) return;
+        await Go(context).push(page: CreateStoryPage(storiesDetails: details));
         widget.reLoadData.value = true;
       },
       child: _MyOwnStoryChild(personalInfo: widget.personalInfo),
@@ -501,7 +480,6 @@ class _MyOwnStoryState extends State<_MyOwnStory> {
 
 class _MyOwnStoryChild extends StatelessWidget {
   const _MyOwnStoryChild({required this.personalInfo});
-
   final UserPersonalInfo personalInfo;
 
   @override
@@ -517,22 +495,25 @@ class _MyOwnStoryChild extends StatelessWidget {
           nameOfCircle: StringsManager.yourStory.tr,
         ),
         Positioned(
-          top: 650 * .058,
-          left: 650 * .058,
-          right: 650 * .012,
+          top: 650 * 0.058,
+          left: 650 * 0.058,
+          right: 650 * 0.012,
           child: Container(
-            decoration: BoxDecoration(
-                color: Theme.of(context).primaryColor, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+              color: ColorManager.white,
+              shape: BoxShape.circle,
+            ),
             padding: const EdgeInsets.all(2),
-            child: CircleAvatar(
+            child: const CircleAvatar(
               radius: 15,
-              backgroundColor: Theme.of(context).primaryColor,
-              child: const CircleAvatar(
+              backgroundColor: ColorManager.white,
+              child: CircleAvatar(
                 radius: 10,
                 backgroundColor: ColorManager.blue,
                 child: Icon(
                   Icons.add,
                   size: 14,
+                  color: ColorManager.white,
                 ),
               ),
             ),

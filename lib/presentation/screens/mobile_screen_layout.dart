@@ -85,7 +85,7 @@ class _MobileScreenLayoutState extends State<MobileScreenLayout> {
   }
 
   Widget allUsersTimeLinePage() => CupertinoTabView(
-        builder: (context) => const CupertinoPageScaffold(
+        builder: (context) => CupertinoPageScaffold(
           backgroundColor: ColorManager.white,
           child: AllUsersTimeLinePage(),
         ),

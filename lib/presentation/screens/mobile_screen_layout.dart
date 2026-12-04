@@ -22,65 +22,85 @@ class MobileScreenLayout extends StatefulWidget {
 }
 
 class _MobileScreenLayoutState extends State<MobileScreenLayout> {
-  ValueNotifier<bool> playHomeVideo = ValueNotifier(false);
-  ValueNotifier<bool> playMainReelVideos = ValueNotifier(false);
-  CupertinoTabController controller = CupertinoTabController();
+  final ValueNotifier<bool> playHomeVideo = ValueNotifier(false);
+  final ValueNotifier<bool> playMainReelVideos = ValueNotifier(false);
+  final CupertinoTabController controller = CupertinoTabController();
+
+  @override
+  void dispose() {
+    playHomeVideo.dispose();
+    playMainReelVideos.dispose();
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
+    return ValueListenableBuilder<bool>(
       valueListenable: playMainReelVideos,
-      builder: (BuildContext context, bool value, _) {
+      builder: (BuildContext context, bool isReelTab, _) {
+        final Color barBg =
+            isReelTab ? ColorManager.black : ColorManager.white;
         return CupertinoTabScaffold(
-            tabBar: CupertinoTabBar(
-                backgroundColor:
-                    value ? ColorManager.black : Theme.of(context).primaryColor,
-                height: 45,
-                border: Border.all(color: ColorManager.transparent),
-                items: [
-                  navigationBarItem(IconsAssets.home, value),
-                  navigationBarItem(IconsAssets.search, value),
-                  navigationBarItem(IconsAssets.video, value, smallIcon: true),
-                  navigationBarItem(IconsAssets.shop, value),
-                  personalImageItem(),
-                ]),
-            controller: controller,
-            tabBuilder: (context, index) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                playMainReelVideos.value = controller.index == 2 ? true : false;
-                playHomeVideo.value = controller.index == 0 ? true : false;
-              });
-
-              switch (index) {
-                case 0:
-                  return homePage();
-                case 1:
-                  return allUsersTimLinePage();
-                case 2:
-                  return videoPage(value);
-                case 3:
-                  return shopPage();
-                default:
-                  return personalProfilePage();
-              }
+          tabBar: CupertinoTabBar(
+            backgroundColor: barBg,
+            activeColor: isReelTab ? ColorManager.white : ColorManager.black,
+            inactiveColor:
+                isReelTab ? ColorManager.grey : ColorManager.black54,
+            height: 48,
+            border: const Border(
+              top: BorderSide(color: ColorManager.lowOpacityGrey, width: 0.6),
+            ),
+            items: [
+              navigationBarItem(IconsAssets.home, isReelTab),
+              navigationBarItem(IconsAssets.search, isReelTab),
+              navigationBarItem(IconsAssets.video, isReelTab, smallIcon: true),
+              navigationBarItem(IconsAssets.shop, isReelTab),
+              personalImageItem(),
+            ],
+          ),
+          controller: controller,
+          tabBuilder: (context, index) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              playMainReelVideos.value = controller.index == 2;
+              playHomeVideo.value = controller.index == 0;
             });
+            switch (index) {
+              case 0:
+                return homePage();
+              case 1:
+                return allUsersTimeLinePage();
+              case 2:
+                return videoPage(isReelTab);
+              case 3:
+                return shopPage();
+              default:
+                return personalProfilePage();
+            }
+          },
+        );
       },
     );
   }
 
-  CupertinoTabView allUsersTimLinePage() => CupertinoTabView(
-        builder: (context) =>
-            CupertinoPageScaffold(child: AllUsersTimeLinePage()),
+  Widget allUsersTimeLinePage() => CupertinoTabView(
+        builder: (context) => const CupertinoPageScaffold(
+          backgroundColor: ColorManager.white,
+          child: AllUsersTimeLinePage(),
+        ),
       );
 
-  CupertinoTabView shopPage() => CupertinoTabView(
+  Widget shopPage() => CupertinoTabView(
         builder: (context) => const CupertinoPageScaffold(
+          backgroundColor: ColorManager.white,
           child: ShopPage(),
         ),
       );
 
-  CupertinoTabView personalProfilePage() => CupertinoTabView(
+  Widget personalProfilePage() => CupertinoTabView(
         builder: (context) => CupertinoPageScaffold(
+          backgroundColor: ColorManager.white,
           child: BlocProvider<PostCubit>(
             create: (context) => injector<PostCubit>(),
             child: PersonalProfilePage(personalId: widget.userId),
@@ -89,39 +109,44 @@ class _MobileScreenLayoutState extends State<MobileScreenLayout> {
       );
 
   Widget videoPage(bool value) => CupertinoTabView(
-      builder: (context) => CupertinoPageScaffold(
-            child: BlocProvider<PostCubit>(
-              create: (context) => injector<PostCubit>(),
-              child: VideosPage(stopVideo: playMainReelVideos),
-            ),
-          ));
+        builder: (context) => CupertinoPageScaffold(
+          backgroundColor: ColorManager.black,
+          child: BlocProvider<PostCubit>(
+            create: (context) => injector<PostCubit>(),
+            child: VideosPage(stopVideo: playMainReelVideos),
+          ),
+        ),
+      );
 
   Widget homePage() => CupertinoTabView(
         builder: (context) => CupertinoPageScaffold(
-            child: BlocProvider<PostCubit>(
-          create: (context) => injector<PostCubit>(),
-          child: ValueListenableBuilder(
-            valueListenable: playHomeVideo,
-            builder: (context, bool playVideoValue, child) => HomePage(
-              userId: widget.userId,
-              playVideo: playVideoValue,
+          backgroundColor: ColorManager.white,
+          child: BlocProvider<PostCubit>(
+            create: (context) => injector<PostCubit>(),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: playHomeVideo,
+              builder: (context, bool playVideoValue, child) => HomePage(
+                userId: widget.userId,
+                playVideo: playVideoValue,
+              ),
             ),
           ),
-        )),
+        ),
       );
 
   BottomNavigationBarItem personalImageItem() =>
       const BottomNavigationBarItem(icon: PersonalImageIcon());
 
-  BottomNavigationBarItem navigationBarItem(String icon, bool value,
+  BottomNavigationBarItem navigationBarItem(String icon, bool isReelTab,
       {bool smallIcon = false}) {
     return BottomNavigationBarItem(
       icon: SvgPicture.asset(
         icon,
         height: smallIcon ? 23 : 25,
         colorFilter: ColorFilter.mode(
-            value ? ColorManager.white : Theme.of(context).focusColor,
-            BlendMode.srcIn),
+          isReelTab ? ColorManager.white : ColorManager.black,
+          BlendMode.srcIn,
+        ),
       ),
     );
   }
